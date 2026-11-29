@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from fastapi.middleware.cors import CORSMiddleware
 from database import Employee, Shift ,engine
+from datetime import date as Date, time as Time
 
 app = FastAPI(title="EZShift API")
 app.add_middleware(
@@ -23,11 +24,16 @@ class EmployeeCreate(BaseModel):
     name: str
     role: str
 
-
 employees = [
     {"id": 1, "name": "Alex", "role": "Barista"},
     {"id": 2, "name": "Sam", "role": "Waiter"}
 ]
+
+class ShiftCreate(BaseModel):
+    employeeId: int
+    date: Date
+    startTime: Time
+    endTime: Time
 
 
 @app.get("/health")
@@ -70,6 +76,46 @@ def get_shifts(db: Session = Depends(get_db)):
         }
         for shift in shifts_db
     ]
+    
+@app.post("/shifts", status_code=201)
+def add_shift(shift: ShiftCreate, db: Session = Depends(get_db)):
+
+    # Check that the employee exists
+    employee = db.get(Employee, shift.employeeId)
+
+    if employee is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Employee not found"
+        )
+
+    # Check that the shift times are valid
+    if shift.endTime <= shift.startTime:
+        raise HTTPException(
+            status_code=400,
+            detail="End time must be after start time"
+        )
+
+    # Create the new shift
+    new_shift = Shift(
+        employee_id=shift.employeeId,
+        date=shift.date.isoformat(),
+        start_time=shift.startTime.strftime("%H:%M"),
+        end_time=shift.endTime.strftime("%H:%M")
+    )
+
+    # Save to SQLite
+    db.add(new_shift)
+    db.commit()
+    db.refresh(new_shift)
+
+    return {
+        "id": new_shift.id,
+        "employeeId": new_shift.employee_id,
+        "date": new_shift.date,
+        "startTime": new_shift.start_time,
+        "endTime": new_shift.end_time
+    }
 
 @app.post("/employees", status_code=201)
 def add_employee(employee: EmployeeCreate, db: Session = Depends(get_db)):

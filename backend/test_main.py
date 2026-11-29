@@ -229,3 +229,54 @@ def test_get_shifts(tmp_path, monkeypatch):
     ]
 
     test_engine.dispose()
+
+def test_add_shift(tmp_path, monkeypatch):
+
+    # Create a temporary database
+    test_engine = create_engine(
+        f"sqlite:///{tmp_path / 'post_shift_test.db'}",
+        connect_args={"check_same_thread": False}
+    )
+
+    Base.metadata.create_all(test_engine)
+
+    # Create an employee
+    with Session(test_engine) as session:
+        employee = Employee(name="Morgan", role="Chef")
+
+        session.add(employee)
+        session.flush()
+
+        employee_id = employee.id
+        session.commit()
+
+    # Use the temporary database
+    monkeypatch.setattr(main, "engine", test_engine)
+
+    # Create a shift using the API
+    response = client.post(
+        "/shifts",
+        json={
+            "employeeId": employee_id,
+            "date": "2026-11-29",
+            "startTime": "09:00",
+            "endTime": "17:00"
+        }
+    )
+
+    assert response.status_code == 201
+    assert response.json()["employeeId"] == employee_id
+
+    # Check that the shift was saved in SQLite
+    with Session(test_engine) as session:
+        saved_shift = session.get(
+            Shift,
+            response.json()["id"]
+        )
+
+        assert saved_shift is not None
+        assert saved_shift.date == "2026-11-29"
+        assert saved_shift.start_time == "09:00"
+        assert saved_shift.end_time == "17:00"
+
+    test_engine.dispose()
