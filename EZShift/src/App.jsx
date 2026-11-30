@@ -22,6 +22,19 @@ function App() {
   const [endTime, setEndTime] = useState('');
   const [message, setMessage] = useState('');
 
+  useEffect(() => {
+    fetch('http://127.0.0.1:8000/shifts')
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error('Failed to load shifts');
+        }
+
+        return response.json();
+      })
+      .then((data) => setShifts(data))
+      .catch((error) => console.error('Error loading shifts:', error));
+  }, []);
+
   async function addEmployee(event) {
     event.preventDefault();
 
@@ -133,7 +146,7 @@ function App() {
     }
   }
 
-  function addShift(event) {
+  async function addShift(event) {
     event.preventDefault();
 
     if (!employeeId || !shiftDate || !startTime || !endTime) {
@@ -145,6 +158,7 @@ function App() {
       return;
     }
 
+    // Check for overlapping shifts
     const conflict = shifts.some((shift) => {
       return (
         shift.employeeId === Number(employeeId) &&
@@ -159,23 +173,42 @@ function App() {
       return;
     }
 
-    const newShift = {
-      id: Date.now(),
-      employeeId: Number(employeeId),
-      date: shiftDate,
-      startTime: startTime,
-      endTime: endTime,
-    };
+    try {
+      // Send the new shift to FastAPI
+      const response = await fetch('http://127.0.0.1:8000/shifts', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          employeeId: Number(employeeId),
+          date: shiftDate,
+          startTime: startTime,
+          endTime: endTime
+        })
+      });
 
-    setShifts([...shifts, newShift]);
+      if (!response.ok) {
+        throw new Error('Failed to add shift');
+      }
 
-    // Clear the form
-    setEmployeeId('');
-    setShiftDate('');
-    setStartTime('');
-    setEndTime('');
+      // Get the saved shift from SQLite
+      const newShift = await response.json();
 
-    setMessage('Shift added successfully!');
+      setShifts((currentShifts) => [...currentShifts, newShift]);
+
+      // Clear the form
+      setEmployeeId('');
+      setShiftDate('');
+      setStartTime('');
+      setEndTime('');
+
+      setMessage('Shift added successfully!');
+
+    } catch (error) {
+      console.error('Error adding shift:', error);
+      setMessage('Could not add shift. Make sure the backend is running.');
+    }
   }
 
   return (
