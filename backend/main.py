@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from fastapi.middleware.cors import CORSMiddleware
 from database import Employee, Shift ,engine
 from datetime import date as Date, time as Time
+from scheduling import shifts_overlap
 
 app = FastAPI(title="EZShift API")
 app.add_middleware(
@@ -95,6 +96,32 @@ def add_shift(shift: ShiftCreate, db: Session = Depends(get_db)):
             status_code=400,
             detail="End time must be after start time"
         )
+    
+    # Convert the new shift details into strings
+    shift_date = shift.date.isoformat()
+    start_time = shift.startTime.strftime("%H:%M")
+    end_time = shift.endTime.strftime("%H:%M")
+
+    # Find this employee's shifts on the same date
+    existing_shifts = db.scalars(
+        select(Shift).where(
+            Shift.employee_id == shift.employeeId,
+            Shift.date == shift_date
+        )
+    ).all()
+
+    # Check for overlapping shifts
+    for existing in existing_shifts:
+        if shifts_overlap(
+            existing.start_time,
+            existing.end_time,
+            start_time,
+            end_time
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Employee already has a shift during this time"
+            )
 
     # Create the new shift
     new_shift = Shift(

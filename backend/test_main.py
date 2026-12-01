@@ -278,5 +278,19 @@ def test_add_shift(tmp_path, monkeypatch):
         assert saved_shift.date == "2026-11-29"
         assert saved_shift.start_time == "09:00"
         assert saved_shift.end_time == "17:00"
+        
+    # Try adding an overlapping shift
+    conflict_response = client.post(
+        "/shifts",
+        json={
+            "employeeId": employee_id,
+            "date": "2026-11-29",
+            "startTime": "12:00",
+            "endTime": "15:00"
+        }
+    )
+
+    # The backend should reject this shift
+    assert conflict_response.status_code == 409
 
     test_engine.dispose()
