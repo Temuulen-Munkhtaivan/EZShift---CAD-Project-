@@ -2,6 +2,7 @@ from fastapi.testclient import TestClient
 from main import app
 
 import main
+import pytest
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -292,5 +293,136 @@ def test_add_shift(tmp_path, monkeypatch):
 
     # The backend should reject this shift
     assert conflict_response.status_code == 409
+    
+@pytest.fixture
+def shift_test_db(tmp_path, monkeypatch):
+    test_engine = create_engine(
+        f"sqlite:///{tmp_path / 'shift_rules.db'}",
+        connect_args={"check_same_thread": False}
+    )
+
+    Base.metadata.create_all(test_engine)
+
+    # Create two employees
+    with Session(test_engine) as session:
+        alex = Employee(name="Alex", role="Barista")
+        sam = Employee(name="Sam", role="Waiter")
+
+        session.add_all([alex, sam])
+        session.flush()
+
+        alex_id = alex.id
+        sam_id = sam.id
+
+        session.commit()
+
+    monkeypatch.setattr(main, "engine", test_engine)
+
+    # Give Alex an existing shift
+    response = client.post(
+        "/shifts",
+        json={
+            "employeeId": alex_id,
+            "date": "2026-12-03",
+            "startTime": "09:00",
+            "endTime": "17:00"
+        }
+    )
+
+    assert response.status_code == 201
+
+    yield alex_id, sam_id
+
 
     test_engine.dispose()
+    
+    
+@pytest.fixture
+def shift_test_db(tmp_path, monkeypatch):
+    test_engine = create_engine(
+        f"sqlite:///{tmp_path / 'shift_rules.db'}",
+        connect_args={"check_same_thread": False}
+    )
+
+    Base.metadata.create_all(test_engine)
+
+    # Create two employees
+    with Session(test_engine) as session:
+        alex = Employee(name="Alex", role="Barista")
+        sam = Employee(name="Sam", role="Waiter")
+
+        session.add_all([alex, sam])
+        session.flush()
+
+        alex_id = alex.id
+        sam_id = sam.id
+
+        session.commit()
+
+    monkeypatch.setattr(main, "engine", test_engine)
+
+    # Give Alex an existing shift
+    response = client.post(
+        "/shifts",
+        json={
+            "employeeId": alex_id,
+            "date": "2026-12-03",
+            "startTime": "09:00",
+            "endTime": "17:00"
+        }
+    )
+
+    assert response.status_code == 201
+
+    yield alex_id, sam_id
+
+    test_engine.dispose()
+
+
+def test_different_employees_same_time(shift_test_db):
+    alex_id, sam_id = shift_test_db
+
+    response = client.post(
+        "/shifts",
+        json={
+            "employeeId": sam_id,
+            "date": "2026-12-03",
+            "startTime": "12:00",
+            "endTime": "15:00"
+        }
+    )
+
+    assert response.status_code == 201
+
+
+def test_same_employee_different_date(shift_test_db):
+    alex_id, sam_id = shift_test_db
+
+    response = client.post(
+        "/shifts",
+        json={
+            "employeeId": alex_id,
+            "date": "2026-12-04",
+            "startTime": "12:00",
+            "endTime": "15:00"
+        }
+    )
+
+    assert response.status_code == 201
+
+
+def test_invalid_shift_times(shift_test_db):
+    alex_id, sam_id = shift_test_db
+
+    response = client.post(
+        "/shifts",
+        json={
+            "employeeId": alex_id,
+            "date": "2026-12-03",
+            "startTime": "18:00",
+            "endTime": "11:00"
+        }
+    )
+
+    assert response.status_code == 400
+
