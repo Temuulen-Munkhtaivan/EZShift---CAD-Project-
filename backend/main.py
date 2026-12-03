@@ -3,11 +3,12 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from fastapi.middleware.cors import CORSMiddleware
-from database import Employee, Shift ,engine
+from database import Base, Employee, Shift ,engine
 from datetime import date as Date, time as Time
 from scheduling import shifts_overlap
 
 app = FastAPI(title="EZShift API")
+Base.metadata.create_all(bind=engine)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
