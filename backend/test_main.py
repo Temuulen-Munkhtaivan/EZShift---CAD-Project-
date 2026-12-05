@@ -20,6 +20,13 @@ def test_health():
         "application": "EZShift"
     }
 
+def test_home():
+    response = client.get("/")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "message": "EZShift API is running"
+    }
 
 def test_add_employee(tmp_path, monkeypatch):
 
