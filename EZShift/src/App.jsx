@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
+const API_URL =
+  import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
 
 function App() {
   // Employee information
   const [employees, setEmployees] = useState([]);
 
   useEffect(() => {
-    fetch('http://127.0.0.1:8000/employees')
+    fetch(`${API_URL}/employees`)
       .then((response) => response.json())
       .then((data) => setEmployees(data))
       .catch((error) => console.error('Error loading employees:', error));
@@ -23,7 +25,7 @@ function App() {
   const [message, setMessage] = useState('');
 
   useEffect(() => {
-    fetch('http://127.0.0.1:8000/shifts')
+    fetch(`${API_URL}/shifts`)
       .then((response) => {
         if (!response.ok) {
           throw new Error('Failed to load shifts');
@@ -41,7 +43,7 @@ function App() {
     if (!name.trim() || !role.trim()) return;
 
     try {
-      const response = await fetch('http://127.0.0.1:8000/employees', {
+      const response = await fetch(`${API_URL}/employees`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
@@ -82,7 +84,7 @@ function App() {
 
     try {
       const response = await fetch(
-        `http://127.0.0.1:8000/employees/${id}`,
+        `${API_URL}/employees/${id}`,
         {
           method: 'DELETE'
         }
@@ -115,7 +117,7 @@ function App() {
 
     try {
       const response = await fetch(
-        `http://127.0.0.1:8000/employees/${id}`,
+        `${API_URL}/employees/${id}`,
         {
           method: 'PUT',
           headers: {
@@ -175,7 +177,7 @@ function App() {
 
     try {
       // Send the new shift to FastAPI
-      const response = await fetch('http://127.0.0.1:8000/shifts', {
+      const response = await fetch(`${API_URL}/shifts`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
