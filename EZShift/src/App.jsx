@@ -1,11 +1,15 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 
 function App() {
   // Employee information
-  const [employees, setEmployees] = useState([
-    { id: 1, name: 'Alex', role: 'Barista' },
-    { id: 2, name: 'Sam', role: 'Waiter' },
-  ]);
+  const [employees, setEmployees] = useState([]);
+
+  useEffect(() => {
+    fetch('http://127.0.0.1:8000/employees')
+      .then((response) => response.json())
+      .then((data) => setEmployees(data))
+      .catch((error) => console.error('Error loading employees:', error));
+  }, []);
 
   const [name, setName] = useState('');
   const [role, setRole] = useState('');
@@ -18,28 +22,90 @@ function App() {
   const [endTime, setEndTime] = useState('');
   const [message, setMessage] = useState('');
 
-  function addEmployee(event) {
+  useEffect(() => {
+    fetch('http://127.0.0.1:8000/shifts')
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error('Failed to load shifts');
+        }
+
+        return response.json();
+      })
+      .then((data) => setShifts(data))
+      .catch((error) => console.error('Error loading shifts:', error));
+  }, []);
+
+  async function addEmployee(event) {
     event.preventDefault();
 
     if (!name.trim() || !role.trim()) return;
 
-    const employee = {
-      id: Date.now(),
-      name: name.trim(),
-      role: role.trim(),
-    };
+    try {
+      const response = await fetch('http://127.0.0.1:8000/employees', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          name: name.trim(),
+          role: role.trim()
+        })
+      });
 
-    setEmployees([...employees, employee]);
-    setName('');
-    setRole('');
+      if (!response.ok) {
+        throw new Error('Failed to add employee');
+      }
+
+      const newEmployee = await response.json();
+
+      setEmployees((currentEmployees) => [...currentEmployees, newEmployee]);
+
+      setName('');
+      setRole('');
+
+    } catch (error) {
+      console.error('Error adding employee:', error);
+      alert('Could not add employee. Make sure the backend is running.');
+    }
   }
 
-  function deleteEmployee(id) {
-    setEmployees(employees.filter((employee) => employee.id !== id));
-  }
-
-  function editEmployee(id) {
+  async function deleteEmployee(id) {
     const employee = employees.find((emp) => emp.id === id);
+
+    if (!employee) return;
+
+    const confirmed = window.confirm(
+      `Are you sure you want to delete ${employee.name}?`
+    );
+
+    if (!confirmed) return;
+
+    try {
+      const response = await fetch(
+        `http://127.0.0.1:8000/employees/${id}`,
+        {
+          method: 'DELETE'
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error('Failed to delete employee');
+      }
+
+      setEmployees((currentEmployees) =>
+        currentEmployees.filter((emp) => emp.id !== id)
+      );
+
+    } catch (error) {
+      console.error('Error deleting employee:', error);
+      alert('Could not delete employee. Make sure the backend is running.');
+    }
+  }
+
+  async function editEmployee(id) {
+    const employee = employees.find((emp) => emp.id === id);
+
+    if (!employee) return;
 
     const newName = prompt('Enter new name:', employee.name);
     if (newName === null || !newName.trim()) return;
@@ -47,16 +113,40 @@ function App() {
     const newRole = prompt('Enter new role:', employee.role);
     if (newRole === null || !newRole.trim()) return;
 
-    setEmployees(
-      employees.map((emp) =>
-        emp.id === id
-          ? { ...emp, name: newName.trim(), role: newRole.trim() }
-          : emp
-      )
-    );
+    try {
+      const response = await fetch(
+        `http://127.0.0.1:8000/employees/${id}`,
+        {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            name: newName.trim(),
+            role: newRole.trim()
+          })
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error('Failed to update employee');
+      }
+
+      const updatedEmployee = await response.json();
+
+      setEmployees((currentEmployees) =>
+        currentEmployees.map((emp) =>
+          emp.id === id ? updatedEmployee : emp
+        )
+      );
+
+    } catch (error) {
+      console.error('Error updating employee:', error);
+      alert('Could not update employee. Make sure the backend is running.');
+    }
   }
 
-  function addShift(event) {
+  async function addShift(event) {
     event.preventDefault();
 
     if (!employeeId || !shiftDate || !startTime || !endTime) {
@@ -68,23 +158,57 @@ function App() {
       return;
     }
 
-    const newShift = {
-      id: Date.now(),
-      employeeId: Number(employeeId),
-      date: shiftDate,
-      startTime: startTime,
-      endTime: endTime,
-    };
+    // Check for overlapping shifts
+    const conflict = shifts.some((shift) => {
+      return (
+        shift.employeeId === Number(employeeId) &&
+        shift.date === shiftDate &&
+        startTime < shift.endTime &&
+        endTime > shift.startTime
+      );
+    });
 
-    setShifts([...shifts, newShift]);
+    if (conflict) {
+      setMessage('Shift conflict! Employee already has a shift during this time.');
+      return;
+    }
 
-    // Clear the form
-    setEmployeeId('');
-    setShiftDate('');
-    setStartTime('');
-    setEndTime('');
+    try {
+      // Send the new shift to FastAPI
+      const response = await fetch('http://127.0.0.1:8000/shifts', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          employeeId: Number(employeeId),
+          date: shiftDate,
+          startTime: startTime,
+          endTime: endTime
+        })
+      });
 
-    setMessage('Shift added successfully!');
+      if (!response.ok) {
+        throw new Error('Failed to add shift');
+      }
+
+      // Get the saved shift from SQLite
+      const newShift = await response.json();
+
+      setShifts((currentShifts) => [...currentShifts, newShift]);
+
+      // Clear the form
+      setEmployeeId('');
+      setShiftDate('');
+      setStartTime('');
+      setEndTime('');
+
+      setMessage('Shift added successfully!');
+
+    } catch (error) {
+      console.error('Error adding shift:', error);
+      setMessage('Could not add shift. Make sure the backend is running.');
+    }
   }
 
   return (
