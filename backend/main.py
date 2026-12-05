@@ -38,6 +38,11 @@ class ShiftCreate(BaseModel):
     startTime: Time
     endTime: Time
 
+@app.get("/")
+def home():
+    return {
+        "message": "EZShift API is running"
+    }
 
 @app.get("/health")
 def check_health():
