@@ -300,7 +300,203 @@ def test_add_shift(tmp_path, monkeypatch):
 
     # The backend should reject this shift
     assert conflict_response.status_code == 409
-    
+
+def test_shift_nonexistent_employee(tmp_path, monkeypatch):
+
+    # Create a temporary database
+    test_engine = create_engine(
+        f"sqlite:///{tmp_path / 'invalid_employee_test.db'}",
+        connect_args={"check_same_thread": False}
+    )
+
+    Base.metadata.create_all(test_engine)
+
+    # Use the temporary database
+    monkeypatch.setattr(main, "engine", test_engine)
+
+    # Try creating a shift for an employee who doesn't exist
+    response = client.post(
+        "/shifts",
+        json={
+            "employeeId": 9999,
+            "date": "2026-12-08",
+            "startTime": "09:00",
+            "endTime": "17:00"
+        }
+    )
+
+    # The backend should reject this request
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Employee not found"
+
+    test_engine.dispose()
+
+
+def test_back_to_back_shifts(tmp_path, monkeypatch):
+
+    # Create a temporary database
+    test_engine = create_engine(
+        f"sqlite:///{tmp_path / 'back_to_back_test.db'}",
+        connect_args={"check_same_thread": False}
+    )
+
+    Base.metadata.create_all(test_engine)
+
+    # Create an employee
+    with Session(test_engine) as session:
+        employee = Employee(name="Alex", role="Manager")
+        session.add(employee)
+        session.flush()
+
+        employee_id = employee.id
+        session.commit()
+
+    monkeypatch.setattr(main, "engine", test_engine)
+
+    # Create the first shift
+    first_response = client.post(
+        "/shifts",
+        json={
+            "employeeId": employee_id,
+            "date": "2026-12-08",
+            "startTime": "09:00",
+            "endTime": "12:00"
+        }
+    )
+
+    assert first_response.status_code == 201
+
+    # Second shift starts when the first ends
+    second_response = client.post(
+        "/shifts",
+        json={
+            "employeeId": employee_id,
+            "date": "2026-12-08",
+            "startTime": "12:00",
+            "endTime": "15:00"
+        }
+    )
+
+    # Both shifts should be accepted
+    assert second_response.status_code == 201
+
+    # Confirm both shifts were saved
+    response = client.get("/shifts")
+    assert response.status_code == 200
+    assert len(response.json()) == 2
+
+    test_engine.dispose()
+
+def test_equal_shift_times(tmp_path, monkeypatch):
+
+    # Create a temporary database
+    test_engine = create_engine(
+        f"sqlite:///{tmp_path / 'equal_shift_times.db'}",
+        connect_args={"check_same_thread": False}
+    )
+
+    Base.metadata.create_all(test_engine)
+
+    # Create an employee
+    with Session(test_engine) as session:
+        employee = Employee(name="Alex", role="Manager")
+        session.add(employee)
+        session.flush()
+
+        employee_id = employee.id
+        session.commit()
+
+    monkeypatch.setattr(main, "engine", test_engine)
+
+    # Try creating a shift with identical times
+    response = client.post(
+        "/shifts",
+        json={
+            "employeeId": employee_id,
+            "date": "2026-12-08",
+            "startTime": "09:00",
+            "endTime": "09:00"
+        }
+    )
+
+    # The backend should reject it
+    assert response.status_code == 400
+    assert response.json()["detail"] == (
+        "End time must be after start time"
+    )
+
+    # Make sure no shift was saved
+    shifts_response = client.get("/shifts")
+    assert shifts_response.json() == []
+
+    test_engine.dispose()
+
+def test_empty_employee_name(tmp_path, monkeypatch):
+
+    # Create a temporary database
+    test_engine = create_engine(
+        f"sqlite:///{tmp_path / 'empty_name_test.db'}",
+        connect_args={"check_same_thread": False}
+    )
+
+    Base.metadata.create_all(test_engine)
+
+    # Use the temporary database
+    monkeypatch.setattr(main, "engine", test_engine)
+
+    # Try creating an employee with an empty name
+    response = client.post(
+        "/employees",
+        json={
+            "name": "   ",
+            "role": "Barista"
+        }
+    )
+
+    # The backend should reject the employee
+    assert response.status_code == 400
+
+    # Verify the invalid employee was not saved
+    employees_response = client.get("/employees")
+
+    assert employees_response.status_code == 200
+    assert employees_response.json() == []
+
+    test_engine.dispose()
+
+def test_empty_employee_role(tmp_path, monkeypatch):
+
+    # Create a temporary database
+    test_engine = create_engine(
+        f"sqlite:///{tmp_path / 'empty_role_test.db'}",
+        connect_args={"check_same_thread": False}
+    )
+
+    Base.metadata.create_all(test_engine)
+
+    # Use the temporary database
+    monkeypatch.setattr(main, "engine", test_engine)
+
+    # Try creating an employee with an empty role
+    response = client.post(
+        "/employees",
+        json={
+            "name": "Jamie",
+            "role": "   "
+        }
+    )
+
+    # The backend should reject this request
+    assert response.status_code == 400
+
+    # Verify the employee was not saved
+    employees_response = client.get("/employees")
+
+    assert employees_response.status_code == 200
+    assert employees_response.json() == []
+
+    test_engine.dispose()
+
 @pytest.fixture
 def shift_test_db(tmp_path, monkeypatch):
     test_engine = create_engine(
