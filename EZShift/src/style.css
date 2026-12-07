@@ -1,4 +1,9 @@
-/* ShiftPilot - Main Styles */
+
+/* =========================================
+   EZShift - Main Styles
+   ========================================= */
+
+/* General */
 
 :root {
   font-family: 'Segoe UI', Arial, sans-serif;
@@ -16,51 +21,128 @@ body {
   min-height: 100vh;
 }
 
-/* Main Layout */
+/* =========================================
+   Dashboard Layout
+   ========================================= */
 
 .container {
+  /* Default theme: Ocean Blue */
+  --theme-primary: #2563eb;
+  --theme-dark: #172554;
+  --theme-hover: #1d4ed8;
+
   max-width: 1100px;
   margin: 0 auto;
   padding: 35px 24px;
+
   display: grid;
   grid-template-columns: 1fr 1.2fr;
+  grid-template-areas:
+    "header header"
+    "add-employee employees"
+    "add-shift employees"
+    "assigned assigned";
+
   gap: 24px;
+  align-items: start;
 }
 
-/* Dashboard Header */
+/* =========================================
+   Custom Colour Themes
+   ========================================= */
 
-header {
-  grid-column: 1 / -1;
-  background: linear-gradient(135deg, #172554, #2563eb);
+.container.theme-green {
+  --theme-primary: #15803d;
+  --theme-dark: #14532d;
+  --theme-hover: #166534;
+}
+
+.container.theme-purple {
+  --theme-primary: #7c3aed;
+  --theme-dark: #4c1d95;
+  --theme-hover: #6d28d9;
+}
+
+.container.theme-orange {
+  --theme-primary: #ea580c;
+  --theme-dark: #9a3412;
+  --theme-hover: #c2410c;
+}
+
+/* =========================================
+   Dashboard Header
+   ========================================= */
+
+.container > header {
+  grid-area: header;
+
+  background: linear-gradient(
+    135deg,
+    var(--theme-dark),
+    var(--theme-primary)
+  );
+
   color: white;
   padding: 40px;
   border-radius: 16px;
-  box-shadow: 0 8px 25px rgba(37, 99, 235, 0.15);
+  box-shadow: 0 8px 25px rgba(37, 99, 235, 0.12);
 }
 
-header::before {
+.container > header::before {
   content: "EMPLOYEE MANAGEMENT";
   display: block;
+
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 2px;
-  color: #bfdbfe;
+  color: #dbeafe;
   margin-bottom: 12px;
 }
 
-header h1 {
+.business-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+}
+
+.business-header h1 {
   margin: 0;
   font-size: 36px;
   letter-spacing: -1px;
+  overflow-wrap: anywhere;
 }
 
-header p {
-  color: #dbeafe;
+.business-header p {
   margin: 10px 0 0;
+  color: #f1f5f9;
   font-size: 15px;
 }
 
-/* Dashboard Panels */
+.powered-by {
+  display: block;
+  margin-top: 12px;
+  color: #dbeafe;
+  font-size: 12px;
+}
+
+/* Single Customize Button */
+
+.container > header .business-edit-button {
+  background: rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: white;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.container > header .business-edit-button:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+/* =========================================
+   Dashboard Panels
+   ========================================= */
 
 .panel {
   background: white;
@@ -68,20 +150,48 @@ header p {
   border-radius: 14px;
   padding: 28px;
   box-shadow: 0 4px 15px rgba(15, 23, 42, 0.04);
+  min-width: 0;
 }
 
 .panel h2 {
-  font-size: 19px;
   margin: 0 0 24px;
-  color: #0f172a;
+  font-size: 19px;
   font-weight: 650;
+  color: #0f172a;
 }
 
-.panel:last-child {
-  grid-column: 1 / -1;
+/* Add Employee */
+
+.add-employee-panel {
+  grid-area: add-employee;
+  align-self: start;
 }
 
-/* Forms */
+/* Employee List */
+
+.employee-list-panel {
+  grid-area: employees;
+  max-height: 750px;
+  overflow-y: auto;
+  align-self: start;
+}
+
+/* Add Shift */
+
+.add-shift-panel {
+  grid-area: add-shift;
+  align-self: start;
+}
+
+/* Assigned Shifts */
+
+.assigned-shifts-panel {
+  grid-area: assigned;
+}
+
+/* =========================================
+   Forms and Inputs
+   ========================================= */
 
 form {
   display: flex;
@@ -92,22 +202,25 @@ form {
 input,
 select {
   width: 100%;
+  min-width: 0;
   padding: 13px 14px;
+
   font-family: inherit;
   font-size: 14px;
   color: #334155;
+
   background: #f8fafc;
   border: 1px solid #cbd5e1;
   border-radius: 8px;
   outline: none;
-  min-width: 0;
+
   transition: border-color 0.2s, box-shadow 0.2s;
 }
 
 input:focus,
 select:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: var(--theme-primary, #2563eb);
+  box-shadow: 0 0 0 3px rgba(100, 116, 139, 0.15);
   background: white;
 }
 
@@ -115,23 +228,28 @@ input::placeholder {
   color: #94a3b8;
 }
 
-/* Buttons */
+/* =========================================
+   Buttons
+   ========================================= */
 
 button {
   padding: 12px 18px;
   border: none;
   border-radius: 8px;
-  background: #2563eb;
+
+  background: var(--theme-primary, #2563eb);
   color: white;
+
   font-family: inherit;
   font-weight: 600;
   font-size: 14px;
+
   cursor: pointer;
   transition: background 0.2s, transform 0.2s;
 }
 
 button:hover {
-  background: #1d4ed8;
+  background: var(--theme-hover, #1d4ed8);
   transform: translateY(-1px);
 }
 
@@ -139,7 +257,14 @@ button:active {
   transform: translateY(0);
 }
 
-/* Employee List */
+button:focus-visible {
+  outline: 3px solid #94a3b8;
+  outline-offset: 3px;
+}
+
+/* =========================================
+   Employee and Shift Lists
+   ========================================= */
 
 ul {
   list-style: none;
@@ -149,9 +274,10 @@ ul {
 
 li {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px 12px;
   align-items: center;
+
   padding: 15px 0;
   border-bottom: 1px solid #e2e8f0;
 }
@@ -169,6 +295,7 @@ li span {
   font-size: 15px;
   font-weight: 600;
   color: #1e293b;
+  overflow-wrap: anywhere;
 }
 
 li small {
@@ -177,9 +304,12 @@ li small {
   font-size: 13px;
 }
 
+/* Employee Action Buttons */
+
 .actions {
   grid-column: 2;
   grid-row: 1 / 3;
+
   display: flex;
   align-items: center;
   gap: 8px;
@@ -208,21 +338,9 @@ li small {
   background: #fee2e2;
 }
 
-/* Shift Creation Form */
-
-.panel:last-child form {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.panel:last-child form button {
-  grid-column: 1 / -1;
-  justify-self: start;
-  min-width: 150px;
-}
-
-/* Shift Messages */
+/* =========================================
+   Shift Messages
+   ========================================= */
 
 .panel p {
   font-size: 14px;
@@ -233,79 +351,20 @@ li small {
   display: none;
 }
 
-.panel:last-child p:last-child {
+.add-shift-panel p:last-child {
   display: inline-block;
   padding: 10px 15px;
   border-radius: 8px;
-  color: #1d4ed8;
-  background: #eff6ff;
+
+  color: var(--theme-primary);
+  background: #f1f5f9;
   font-weight: 600;
 }
 
-/* Mobile Responsive Design */
+/* =========================================
+   Scrollbar
+   ========================================= */
 
-@media (max-width: 800px) {
-  .container {
-    grid-template-columns: 1fr;
-    padding: 18px;
-    gap: 18px;
-  }
-
-  header,
-  .panel:last-child {
-    grid-column: 1;
-  }
-
-  header {
-    padding: 30px 24px;
-  }
-
-  header h1 {
-    font-size: 30px;
-  }
-
-  .panel {
-    padding: 22px;
-  }
-
-  .panel:last-child form {
-    grid-template-columns: 1fr;
-  }
-
-  .panel:last-child form button {
-    grid-column: 1;
-    width: 100%;
-  }
-}
-
-@media (max-width: 420px) {
-  .actions {
-    grid-column: 1 / -1;
-    grid-row: auto;
-  }
-
-  li {
-    grid-template-columns: 1fr;
-  }
-
-  li small {
-    grid-column: 1;
-  }
-}
-
-/* Keep Add Employee at its natural height */
-.add-employee-panel{
-  align-self: start;
-}
-
-/* Employee list grows until the maximum height */
-.employee-list-panel {
-  max-height: 420px;
-  overflow-y: auto;
-  align-self: start;
-}
-
-/* Optional: make the scrollbar look cleaner */
 .employee-list-panel::-webkit-scrollbar {
   width: 6px;
 }
@@ -319,43 +378,81 @@ li small {
   background: transparent;
 }
 
+/* =========================================
+   Customize Popup
+   ========================================= */
 
-/* Dashboard layout */
-.container {
-  display: grid;
-  grid-template-columns: 1fr 1.2fr;
-  grid-template-areas:
-    "header header"
-    "add-employee employees"
-    "add-shift employees"
-    "assigned assigned";
-  gap: 24px;
-  align-items: start;
+.customize-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.6);
 }
 
-.container > header {
-  grid-area: header;
-}
-
-.container > .add-employee-panel {
-  grid-area: add-employee;
-}
-
-.container > .employee-list-panel {
-  grid-area: employees;
-  max-height: 750px;
+.customize-modal {
+  width: 100%;
+  max-width: 430px;
+  max-height: 90vh;
   overflow-y: auto;
+
+  padding: 30px;
+  background: white;
+  border-radius: 16px;
+
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
 }
 
-.container > .add-shift-panel {
-  grid-area: add-shift;
+.customize-modal h2 {
+  margin: 0 0 8px;
+  font-size: 23px;
+  color: #0f172a;
 }
 
-.container > .assigned-shifts-panel {
-  grid-area: assigned;
+.customize-modal p {
+  margin: 0 0 24px;
+  font-size: 14px;
+  color: #64748b;
 }
 
-/* Mobile layout */
+.customize-modal label {
+  font-size: 14px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.customize-modal select {
+  color: #334155;
+  background: #f8fafc;
+}
+
+/* Popup Actions */
+
+.customize-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.customize-actions .cancel-button {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.customize-actions .cancel-button:hover {
+  background: #cbd5e1;
+}
+
+/* =========================================
+   Tablet and Mobile
+   ========================================= */
+
 @media (max-width: 800px) {
   .container {
     grid-template-columns: 1fr;
@@ -365,5 +462,62 @@ li small {
       "employees"
       "add-shift"
       "assigned";
+
+    padding: 18px;
+    gap: 18px;
+  }
+
+  .container > header {
+    padding: 30px 24px;
+  }
+
+  .business-header h1 {
+    font-size: 30px;
+  }
+
+  .panel {
+    padding: 22px;
+  }
+
+  .employee-list-panel {
+    max-height: 500px;
+  }
+}
+
+@media (max-width: 600px) {
+  .business-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .container > header .business-edit-button {
+    width: 100%;
+  }
+}
+
+@media (max-width: 420px) {
+  li {
+    grid-template-columns: 1fr;
+  }
+
+  li small {
+    grid-column: 1;
+  }
+
+  .actions {
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  .customize-modal {
+    padding: 22px;
+  }
+
+  .customize-actions {
+    flex-direction: column;
+  }
+
+  .customize-actions button {
+    width: 100%;
   }
 }

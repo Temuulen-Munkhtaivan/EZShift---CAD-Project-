@@ -3,6 +3,41 @@ const API_URL =
   import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
 
 function App() {
+    // Business customisation
+  const [businessName, setBusinessName] = useState(() => {
+    return localStorage.getItem('ezshiftBusinessName') || 'My Business';
+  });
+
+  const [theme, setTheme] = useState(() => {
+    return localStorage.getItem('ezshiftTheme') || 'blue';
+  });
+  // Customisation window
+  const [showCustomize, setShowCustomize] = useState(false);
+  const [draftName, setDraftName] = useState(businessName);
+  const [draftTheme, setDraftTheme] = useState(theme);
+
+  function openCustomize() {
+    setDraftName(businessName);
+    setDraftTheme(theme);
+    setShowCustomize(true);
+  }
+
+  function saveCustomize(event) {
+    event.preventDefault();
+
+    const updatedName = draftName.trim();
+
+    if (!updatedName) return;
+
+    setBusinessName(updatedName);
+    setTheme(draftTheme);
+
+    localStorage.setItem('ezshiftBusinessName', updatedName);
+    localStorage.setItem('ezshiftTheme', draftTheme);
+
+    setShowCustomize(false);
+  }
+
   // Employee information
   const [employees, setEmployees] = useState([]);
 
@@ -214,12 +249,85 @@ function App() {
   }
 
   return (
-    <main className="container">
+    <main className={`container theme-${theme}`}>
+      
       <header>
-        <h1>EZShift</h1>
-        <p>A simple way to manage employees and work shifts.</p>
+        <div className="business-header">
+          <div>
+            <h1>{businessName}</h1>
+            <p>Staff & Shift Management</p>
+            <small className="powered-by">Powered by EZShift</small>
+          </div>
+
+          <button
+            type="button"
+            className="business-edit-button"
+            onClick={openCustomize}
+          >
+            ⚙ Customize
+          </button>
+        </div>
       </header>
 
+      {showCustomize && (
+        <div
+          className="customize-overlay"
+          onClick={() => setShowCustomize(false)}
+        >
+          <div
+            className="customize-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="customize-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 id="customize-title">Customize Your Business</h2>
+
+            <p>Personalize your EZShift dashboard.</p>
+
+            <form onSubmit={saveCustomize}>
+              <label htmlFor="business-name">Business Name</label>
+
+              <input
+                id="business-name"
+                type="text"
+                value={draftName}
+                onChange={(event) => setDraftName(event.target.value)}
+                maxLength={60}
+                required
+              />
+
+              <label htmlFor="business-theme">Dashboard Theme</label>
+
+              <select
+                id="business-theme"
+                value={draftTheme}
+                onChange={(event) => setDraftTheme(event.target.value)}
+              >
+                <option value="blue">Ocean Blue</option>
+                <option value="green">Forest Green</option>
+                <option value="purple">Royal Purple</option>
+                <option value="orange">Warm Orange</option>
+              </select>
+
+              <div className="customize-actions">
+                <button
+                  type="button"
+                  className="cancel-button"
+                  onClick={() => setShowCustomize(false)}
+                >
+                  Cancel
+                </button>
+
+                <button type="submit">
+                  Save Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+ 
       <section className="panel add-employee-panel">
         <h2>Add an employee</h2>
 
