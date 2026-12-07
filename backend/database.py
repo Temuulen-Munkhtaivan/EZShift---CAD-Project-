@@ -1,7 +1,7 @@
 import os
 from sqlalchemy import create_engine, String, ForeignKey
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
-
+from sqlalchemy import BigInteger
 # Connect to the SQLite database
 
 # Use PostgreSQL on Render, SQLite locally
@@ -102,4 +102,15 @@ class BusinessSettings(Base):
         default="blue"
     )
 
+class PasswordChange(Base):
+    __tablename__ = "password_changes"
 
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id"),
+        primary_key=True
+    )
+
+    changed_at_ns: Mapped[int] = mapped_column(
+        BigInteger,
+        nullable=False
+    )

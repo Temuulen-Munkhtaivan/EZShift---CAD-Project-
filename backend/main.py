@@ -11,6 +11,10 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from security import get_user_id_from_token
 from typing import Literal
 from pydantic import BaseModel
+from security import hash_password, verify_password
+import time
+from database import PasswordChange
+from security import get_token_issue_time
 
 app = FastAPI(title="EZShift API")
 Base.metadata.create_all(bind=engine)
@@ -65,6 +69,23 @@ def get_current_user(
             detail="User not found",
             headers={"WWW-Authenticate": "Bearer"}
         )
+    # Reject tokens issued before the last password change
+    password_change = db.get(PasswordChange, user.id)
+
+    if password_change is not None:
+        issued_ns = get_token_issue_time(
+            credentials.credentials
+        )
+
+        if (
+            issued_ns is None
+            or issued_ns <= password_change.changed_at_ns
+        ):
+            raise HTTPException(
+                status_code=401,
+                detail="Session expired. Please sign in again.",
+                headers={"WWW-Authenticate": "Bearer"}
+            )
 
     return user
 
@@ -436,3 +457,66 @@ def update_business_settings(
     db.commit()
 
     return {"theme": settings.theme}
+
+
+# Request data for changing a password
+class PasswordChangeRequest(BaseModel):
+    current_password: str
+    new_password: str
+
+
+# Managers and Employees can change their own password
+@app.post("/change-password")
+def change_password(
+    data: PasswordChangeRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    # Check the current password
+    if not verify_password(
+        data.current_password,
+        current_user.password_hash
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Current password is incorrect"
+        )
+
+    # Validate the new password
+    if len(data.new_password) < 12:
+        raise HTTPException(
+            status_code=400,
+            detail="New password must be at least 12 characters"
+        )
+
+    if data.current_password == data.new_password:
+        raise HTTPException(
+            status_code=400,
+            detail="New password must be different"
+        )
+
+    # Save the new password hash
+    current_user.password_hash = hash_password(
+        data.new_password
+    )
+
+    # Record when the password changed
+    password_change = db.get(
+        PasswordChange,
+        current_user.id
+    )
+
+    if password_change is None:
+        password_change = PasswordChange(
+            user_id=current_user.id,
+            changed_at_ns=time.time_ns()
+        )
+        db.add(password_change)
+    else:
+        password_change.changed_at_ns = time.time_ns()
+
+    # Save both changes together
+    db.commit()
+
+
+    return {"message": "Password changed successfully"}
