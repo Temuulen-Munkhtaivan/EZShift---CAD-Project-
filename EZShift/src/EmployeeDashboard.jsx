@@ -1,5 +1,5 @@
-
 import React, { useEffect, useState } from "react";
+import ChangePassword from "./ChangePassword.jsx";
 
 const API_URL =
     import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
@@ -103,10 +103,14 @@ function EmployeeDashboard({ token, user, onLogout }) {
                     <small>My Work Schedule</small>
                 </div>
 
-                <button
-                    onClick={onLogout}
-                    style={{ color: themeColors[theme] }} > Sign Out
-                </button>
+                <div className="employee-header-actions">
+                    <ChangePassword token={token} onPasswordChanged={onLogout} themeColor={themeColors[theme]} />
+
+                    <button
+                        onClick={onLogout}
+                        style={{ color: themeColors[theme] }} > Sign Out
+                    </button>
+                </div>
             </header>
 
             <section className="employee-shifts-panel">

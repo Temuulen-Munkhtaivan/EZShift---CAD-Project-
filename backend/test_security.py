@@ -12,6 +12,7 @@ from main import require_manager
 from database import User
 from database import Base, User, Employee, Shift, BusinessSettings
 from security import create_access_token
+from security import hash_password, verify_password, create_access_token
 
 def test_password_hashing():
 
@@ -865,5 +866,203 @@ def test_business_theme_permissions(tmp_path, monkeypatch):
         settings = db.get(BusinessSettings, 1)
         assert settings is not None
         assert settings.theme == "orange"
+
+    test_engine.dispose()
+
+def test_change_password(tmp_path, monkeypatch):
+    test_engine = create_engine(
+        f"sqlite:///{tmp_path / 'password_change_test.db'}",
+        connect_args={"check_same_thread": False}
+    )
+
+    Base.metadata.create_all(test_engine)
+
+    old_password = "OldPassword123!"
+    new_password = "NewPassword456!"
+
+    # Create an employee account
+    with Session(test_engine) as db:
+        user = User(
+            username="password_test",
+            password_hash=hash_password(old_password),
+            permission_role="employee"
+        )
+
+        db.add(user)
+        db.commit()
+        user_id = user.id
+
+    monkeypatch.setattr(main, "engine", test_engine)
+    monkeypatch.setenv(
+        "EZSHIFT_JWT_SECRET",
+        "testing-only-secret-key-123456789012345"
+    )
+
+    token = create_access_token(user_id)
+    headers = {
+        "Authorization": f"Bearer {token}"
+    }
+
+    with TestClient(main.app) as client:
+
+        # 1. No login token
+        response = client.post(
+            "/change-password",
+            json={
+                "current_password": old_password,
+                "new_password": new_password
+            }
+        )
+        assert response.status_code == 401
+
+        # 2. Incorrect current password
+        response = client.post(
+            "/change-password",
+            json={
+                "current_password": "WrongPassword123!",
+                "new_password": new_password
+            },
+            headers=headers
+        )
+        assert response.status_code == 400
+
+        # 3. New password is too short
+        response = client.post(
+            "/change-password",
+            json={
+                "current_password": old_password,
+                "new_password": "short"
+            },
+            headers=headers
+        )
+        assert response.status_code == 400
+
+        # 4. New password is the same as the old one
+        response = client.post(
+            "/change-password",
+            json={
+                "current_password": old_password,
+                "new_password": old_password
+            },
+            headers=headers
+        )
+        assert response.status_code == 400
+
+        # 5. Valid password change
+        response = client.post(
+            "/change-password",
+            json={
+                "current_password": old_password,
+                "new_password": new_password
+            },
+            headers=headers
+        )
+
+        assert response.status_code == 200
+        assert response.json()["message"] == (
+            "Password changed successfully"
+        )
+
+    # Confirm the database contains the new password hash
+    with Session(test_engine) as db:
+        updated_user = db.get(User, user_id)
+
+        assert verify_password(
+            new_password,
+            updated_user.password_hash
+        )
+
+        assert not verify_password(
+            old_password,
+            updated_user.password_hash
+        )
+
+        assert updated_user.password_hash != new_password
+
+    test_engine.dispose()
+
+def test_old_token_rejected_after_password_change(tmp_path, monkeypatch):
+    test_engine = create_engine(
+        f"sqlite:///{tmp_path / 'token_invalidation_test.db'}",
+        connect_args={"check_same_thread": False}
+    )
+
+    Base.metadata.create_all(test_engine)
+
+    # Create a test account
+    with Session(test_engine) as db:
+        user = User(
+            username="token_test",
+            password_hash=hash_password("OldPassword123!"),
+            permission_role="employee"
+        )
+
+        db.add(user)
+        db.commit()
+        user_id = user.id
+
+    monkeypatch.setattr(main, "engine", test_engine)
+    monkeypatch.setenv(
+        "EZSHIFT_JWT_SECRET",
+        "testing-only-secret-key-123456789012345"
+    )
+
+    token = create_access_token(user_id)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    with TestClient(main.app) as client:
+        # Token should work before password change
+        response = client.get("/me", headers=headers)
+        assert response.status_code == 200
+
+        # Change the password
+        response = client.post(
+            "/change-password",
+            json={
+                "current_password": "OldPassword123!",
+                "new_password": "NewPassword456!"
+            },
+            headers=headers
+        )
+        assert response.status_code == 200
+
+        # Old token should no longer work
+        response = client.get("/me", headers=headers)
+        assert response.status_code == 401
+        
+        
+        # Old password should no longer work
+        response = client.post(
+            "/login",
+            json={
+                "username": "token_test",
+                "password": "OldPassword123!"
+            }
+        )
+        assert response.status_code == 401
+
+        # User can sign in with the new password
+        response = client.post(
+            "/login",
+            json={
+                "username": "token_test",
+                "password": "NewPassword456!"
+            }
+        )
+        assert response.status_code == 200
+
+        # The newly issued JWT should work
+        new_token = response.json()["access_token"]
+
+        response = client.get(
+            "/me",
+            headers={
+                "Authorization": f"Bearer {new_token}"
+            }
+        )
+
+        assert response.status_code == 200
+        assert response.json()["username"] == "token_test"
+
 
     test_engine.dispose()

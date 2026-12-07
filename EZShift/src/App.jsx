@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import ChangePassword from "./ChangePassword.jsx";
 const API_URL =
   import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
 
@@ -347,6 +348,8 @@ function App({ token, user, onLogout }) {
             >
               ⚙ Customize
             </button>
+
+            <ChangePassword token={token} onPasswordChanged={onLogout} />
 
             <button
               type="button"

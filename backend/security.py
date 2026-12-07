@@ -1,4 +1,5 @@
 import os
+import time
 from datetime import datetime, timedelta, timezone
 import jwt
 from pwdlib import PasswordHash
@@ -57,7 +58,8 @@ def create_access_token(user_id: int):
     return jwt.encode(
         {
             "sub": str(user_id),
-            "exp": expires
+            "exp": expires,
+            "issued_ns": time.time_ns()
         },
         get_jwt_secret(),
         algorithm="HS256"
@@ -75,4 +77,22 @@ def get_user_id_from_token(token: str):
         return int(payload["sub"])
 
     except (jwt.InvalidTokenError, KeyError, ValueError, TypeError):
+        return None
+
+def get_token_issue_time(token: str):
+    try:
+        payload = jwt.decode(
+            token,
+            get_jwt_secret(),
+            algorithms=["HS256"]
+        )
+
+        issued_ns = payload.get("issued_ns")
+
+        if type(issued_ns) is not int:
+            return None
+
+        return issued_ns
+
+    except jwt.InvalidTokenError:
         return None
