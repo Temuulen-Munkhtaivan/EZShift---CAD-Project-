@@ -1,4 +1,3 @@
-
 /* =========================================
    EZShift - Main Styles
    ========================================= */
@@ -73,14 +72,12 @@ body {
    Dashboard Header
    ========================================= */
 
-.container > header {
+.container>header {
   grid-area: header;
 
-  background: linear-gradient(
-    135deg,
-    var(--theme-dark),
-    var(--theme-primary)
-  );
+  background: linear-gradient(135deg,
+      var(--theme-dark),
+      var(--theme-primary));
 
   color: white;
   padding: 40px;
@@ -88,7 +85,7 @@ body {
   box-shadow: 0 8px 25px rgba(37, 99, 235, 0.12);
 }
 
-.container > header::before {
+.container>header::before {
   content: "EMPLOYEE MANAGEMENT";
   display: block;
 
@@ -128,7 +125,7 @@ body {
 
 /* Single Customize Button */
 
-.container > header .business-edit-button {
+.container>header .business-edit-button {
   background: rgba(255, 255, 255, 0.15);
   border: 1px solid rgba(255, 255, 255, 0.3);
   color: white;
@@ -136,7 +133,7 @@ body {
   flex-shrink: 0;
 }
 
-.container > header .business-edit-button:hover {
+.container>header .business-edit-button:hover {
   background: rgba(255, 255, 255, 0.25);
 }
 
@@ -467,7 +464,7 @@ li small {
     gap: 18px;
   }
 
-  .container > header {
+  .container>header {
     padding: 30px 24px;
   }
 
@@ -490,7 +487,7 @@ li small {
     align-items: flex-start;
   }
 
-  .container > header .business-edit-button {
+  .container>header .business-edit-button {
     width: 100%;
   }
 }
@@ -520,4 +517,124 @@ li small {
   .customize-actions button {
     width: 100%;
   }
+}
+
+/* Login page */
+.login-page {
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 20px;
+  background: #f3f5f9;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 380px;
+  padding: 32px;
+  border-radius: 12px;
+  background: white;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.login-card h1 {
+  margin: 0;
+  color: #2563eb;
+}
+
+.login-card p {
+  margin: 0 0 12px;
+  color: #64748b;
+}
+
+.login-card label {
+  font-weight: 600;
+}
+
+.login-card input {
+  padding: 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+}
+
+.login-card button {
+  margin-top: 12px;
+  padding: 12px;
+  border: none;
+  border-radius: 8px;
+  background: #2563eb;
+  color: white;
+  cursor: pointer;
+}
+
+.login-card button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.login-card .login-error {
+  color: #dc2626;
+}
+
+/* Header action buttons */
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+/* Employee Dashboard */
+.employee-dashboard {
+  max-width: 1000px;
+  margin: 40px auto;
+  padding: 20px;
+}
+
+.employee-dashboard-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  padding: 30px;
+  border-radius: 14px;
+  background: #2563eb;
+  color: white;
+}
+
+.employee-dashboard-header h1 {
+  margin: 0;
+}
+
+.employee-dashboard-header button {
+  background: white;
+  color: #2563eb;
+  border: none;
+  padding: 12px 20px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.employee-shifts-panel {
+  background: white;
+  border-radius: 14px;
+  padding: 30px;
+  margin-top: 24px;
+}
+
+.employee-shifts-panel ul {
+  list-style: none;
+  padding: 0;
+}
+
+.employee-shifts-panel li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 0;
+  border-bottom: 1px solid #e5e7eb;
 }

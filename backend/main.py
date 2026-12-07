@@ -3,9 +3,14 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from fastapi.middleware.cors import CORSMiddleware
-from database import Base, Employee, Shift ,engine
+from database import Base, Employee, Shift, User, BusinessSettings, engine
 from datetime import date as Date, time as Time
 from scheduling import shifts_overlap
+from security import authenticate_user, create_access_token
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from security import get_user_id_from_token
+from typing import Literal
+from pydantic import BaseModel
 
 app = FastAPI(title="EZShift API")
 Base.metadata.create_all(bind=engine)
@@ -23,6 +28,58 @@ app.add_middleware(
 def get_db():
     with Session(engine) as session:
         yield session
+
+
+# Read the Bearer token from requests
+bearer_scheme = HTTPBearer(auto_error=False)
+
+
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: Session = Depends(get_db)
+):
+    # Reject requests without a token
+    if credentials is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Not authenticated",
+            headers={"WWW-Authenticate": "Bearer"}
+        )
+
+    # Check the token
+    user_id = get_user_id_from_token(credentials.credentials)
+
+    if user_id is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or expired token",
+            headers={"WWW-Authenticate": "Bearer"}
+        )
+
+    # Find the account in the database
+    user = db.get(User, user_id)
+
+    if user is None:
+        raise HTTPException(
+            status_code=401,
+            detail="User not found",
+            headers={"WWW-Authenticate": "Bearer"}
+        )
+
+    return user
+
+# Allow only managers to perform management actions
+def require_manager(
+    current_user: User = Depends(get_current_user)
+):
+    if current_user.permission_role != "manager":
+        raise HTTPException(
+            status_code=403,
+            detail="Manager access required"
+        )
+
+    return current_user
+
 class EmployeeCreate(BaseModel):
     name: str
     role: str
@@ -38,6 +95,11 @@ class ShiftCreate(BaseModel):
     startTime: Time
     endTime: Time
 
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
 @app.get("/")
 def home():
     return {
@@ -51,7 +113,50 @@ def check_health():
         "application": "EZShift"
     }
 
-@app.get("/employees")
+@app.post("/login")
+def login(
+    credentials: LoginRequest,
+    db: Session = Depends(get_db)
+):
+    # Check username and password
+    user = authenticate_user(
+        db,
+        credentials.username,
+        credentials.password
+    )
+
+    if user is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid username or password",
+            headers={"WWW-Authenticate": "Bearer"}
+        )
+
+    # Return an access token
+    token = create_access_token(user.id)
+
+    return {
+        "access_token": token,
+        "token_type": "bearer"
+    }
+
+@app.get("/me")
+def get_my_account(
+    current_user: User = Depends(get_current_user)
+):
+    return {
+        "id": current_user.id,
+        "username": current_user.username,
+        "permission_role": current_user.permission_role,
+        "employee_id": current_user.employee_id
+    }
+
+
+@app.get(
+    "/employees",
+    dependencies=[Depends(require_manager)]
+)
+
 def get_employees(db: Session = Depends(get_db)):
 
     employees_db = db.scalars(
@@ -67,7 +172,10 @@ def get_employees(db: Session = Depends(get_db)):
         for employee in employees_db
     ]
     
-@app.get("/shifts")
+@app.get(
+    "/shifts",
+    dependencies=[Depends(require_manager)]
+)
 def get_shifts(db: Session = Depends(get_db)):
 
     shifts_db = db.scalars(
@@ -84,8 +192,45 @@ def get_shifts(db: Session = Depends(get_db)):
         }
         for shift in shifts_db
     ]
-    
-@app.post("/shifts", status_code=201)
+
+# Employees can view their own assigned shifts
+@app.get("/my-shifts")
+def get_my_shifts(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    # Employee accounts must be linked to an employee
+    if current_user.employee_id is None:
+        raise HTTPException(
+            status_code=403,
+            detail="No employee record linked to this account"
+        )
+
+    # Only retrieve shifts belonging to this employee
+    my_shifts = db.scalars(
+        select(Shift).where(
+            Shift.employee_id == current_user.employee_id
+        ).order_by(Shift.id)
+    ).all()
+
+    return [
+        {
+            "id": shift.id,
+            "employeeId": shift.employee_id,
+            "date": shift.date,
+            "startTime": shift.start_time,
+            "endTime": shift.end_time
+        }
+        for shift in my_shifts
+    ]
+
+
+@app.post(
+    "/shifts",
+    status_code=201,
+    dependencies=[Depends(require_manager)]
+)
+
 def add_shift(shift: ShiftCreate, db: Session = Depends(get_db)):
 
     # Check that the employee exists
@@ -151,7 +296,13 @@ def add_shift(shift: ShiftCreate, db: Session = Depends(get_db)):
         "endTime": new_shift.end_time
     }
 
-@app.post("/employees", status_code=201)
+
+@app.post(
+    "/employees",
+    status_code=201,
+    dependencies=[Depends(require_manager)]
+)
+
 def add_employee(employee: EmployeeCreate, db: Session = Depends(get_db)):
 
     if not employee.name.strip() or not employee.role.strip():
@@ -175,7 +326,12 @@ def add_employee(employee: EmployeeCreate, db: Session = Depends(get_db)):
         "role": new_employee.role
     }
     
-@app.put("/employees/{employee_id}")
+
+@app.put(
+    "/employees/{employee_id}",
+    dependencies=[Depends(require_manager)]
+)
+
 def update_employee(
     employee_id: int,
     updated_employee: EmployeeCreate,
@@ -212,7 +368,12 @@ def update_employee(
         "role": employee.role
     }
 
-@app.delete("/employees/{employee_id}")
+
+@app.delete(
+    "/employees/{employee_id}",
+    dependencies=[Depends(require_manager)]
+)
+
 def delete_employee(employee_id: int, db: Session = Depends(get_db)):
 
     employee = db.get(Employee, employee_id)
@@ -229,3 +390,49 @@ def delete_employee(employee_id: int, db: Session = Depends(get_db)):
     return {
         "message": "Employee deleted successfully"
     }
+
+# Get the shared business theme
+# Both managers and employees can read it
+@app.get("/business-settings")
+def get_business_settings(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    settings = db.get(BusinessSettings, 1)
+
+    if settings is None:
+        return {"theme": "blue"}
+
+    return {"theme": settings.theme}
+
+# Request data for updating the business theme
+class ThemeUpdate(BaseModel):
+    theme: Literal["blue", "green", "purple", "orange"]
+
+
+# Only Managers can change the business theme
+@app.put(
+    "/business-settings",
+    dependencies=[Depends(require_manager)]
+)
+def update_business_settings(
+    data: ThemeUpdate,
+    db: Session = Depends(get_db)
+):
+    # Retrieve the shared business settings
+    settings = db.get(BusinessSettings, 1)
+
+    if settings is None:
+        # Create settings if they don't exist
+        settings = BusinessSettings(
+            id=1,
+            theme=data.theme
+        )
+        db.add(settings)
+    else:
+        # Update existing settings
+        settings.theme = data.theme
+
+    db.commit()
+
+    return {"theme": settings.theme}

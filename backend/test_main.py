@@ -1,14 +1,49 @@
 from fastapi.testclient import TestClient
 from main import app
-
+from security import create_access_token
 import main
 import pytest
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
-from database import Base, Employee, Shift
+from database import Base, Employee, Shift, User
 
 client = TestClient(app)
+
+
+
+def manager_headers(test_engine, monkeypatch):
+    # Configure the testing secret
+    monkeypatch.setenv(
+        "EZSHIFT_JWT_SECRET",
+        "testing-only-secret-key-123456789012345"
+    )
+
+    with Session(test_engine) as db:
+        # Check whether a test manager already exists
+        manager = db.query(User).filter_by(
+            username="test_manager"
+        ).first()
+
+        # Only create a manager if one doesn't exist
+        if manager is None:
+            manager = User(
+                username="test_manager",
+                password_hash="test-only-placeholder",
+                permission_role="manager"
+            )
+
+            db.add(manager)
+            db.commit()
+
+        manager_id = manager.id
+
+    # Generate a valid manager token
+    token = create_access_token(manager_id)
+
+    return {
+        "Authorization": f"Bearer {token}"
+    }
 
 
 def test_health():
@@ -40,11 +75,13 @@ def test_add_employee(tmp_path, monkeypatch):
 
     # Use the test database
     monkeypatch.setattr(main, "engine", test_engine)
+    headers = manager_headers(test_engine, monkeypatch)
 
     # Create an employee using the API
     response = client.post(
         "/employees",
-        json={"name": "Jamie", "role": "Chef"}
+        json={"name": "Jamie", "role": "Chef"},
+        headers=headers
     )
 
     assert response.status_code == 201
@@ -80,8 +117,9 @@ def test_get_employees(tmp_path, monkeypatch):
 
     # Use our temporary database
     monkeypatch.setattr(main, "engine", test_engine)
-
-    response = client.get("/employees")
+    headers = manager_headers(test_engine, monkeypatch)
+    
+    response = client.get("/employees", headers=headers)
 
     assert response.status_code == 200
     assert response.json() == [
@@ -111,11 +149,13 @@ def test_update_employee(tmp_path, monkeypatch):
 
     # Use our test database
     monkeypatch.setattr(main, "engine", test_engine)
-
+    headers = manager_headers(test_engine, monkeypatch)
+    
     # Update the employee through FastAPI
     response = client.put(
         f"/employees/{employee_id}",
-        json={"name": "Jamie", "role": "Manager"}
+        json={"name": "Jamie", "role": "Manager"},
+        headers=headers
     )
 
     assert response.status_code == 200
@@ -153,9 +193,10 @@ def test_delete_employee(tmp_path, monkeypatch):
 
     # Use the temporary database
     monkeypatch.setattr(main, "engine", test_engine)
+    headers = manager_headers(test_engine, monkeypatch)
 
     # Delete the employee using the API
-    response = client.delete(f"/employees/{employee_id}")
+    response = client.delete(f"/employees/{employee_id}", headers=headers)
 
     assert response.status_code == 200
     assert response.json()["message"] == "Employee deleted successfully"
@@ -180,9 +221,10 @@ def test_delete_nonexistent_employee(tmp_path, monkeypatch):
 
     # Use the temporary database
     monkeypatch.setattr(main, "engine", test_engine)
+    headers = manager_headers(test_engine, monkeypatch)
 
     # Try deleting an employee that doesn't exist
-    response = client.delete("/employees/999999")
+    response = client.delete("/employees/999999", headers=headers)
 
     assert response.status_code == 404
 
@@ -220,9 +262,10 @@ def test_get_shifts(tmp_path, monkeypatch):
 
     # Use our temporary database
     monkeypatch.setattr(main, "engine", test_engine)
+    headers = manager_headers(test_engine, monkeypatch)
 
     # Retrieve shifts using the API
-    response = client.get("/shifts")
+    response = client.get("/shifts", headers=headers)
 
     assert response.status_code == 200
 
@@ -260,6 +303,7 @@ def test_add_shift(tmp_path, monkeypatch):
 
     # Use the temporary database
     monkeypatch.setattr(main, "engine", test_engine)
+    headers = manager_headers(test_engine, monkeypatch)
 
     # Create a shift using the API
     response = client.post(
@@ -269,7 +313,8 @@ def test_add_shift(tmp_path, monkeypatch):
             "date": "2026-11-29",
             "startTime": "09:00",
             "endTime": "17:00"
-        }
+        },
+        headers=headers
     )
 
     assert response.status_code == 201
@@ -295,7 +340,8 @@ def test_add_shift(tmp_path, monkeypatch):
             "date": "2026-11-29",
             "startTime": "12:00",
             "endTime": "15:00"
-        }
+        },
+        headers=headers
     )
 
     # The backend should reject this shift
@@ -313,6 +359,7 @@ def test_shift_nonexistent_employee(tmp_path, monkeypatch):
 
     # Use the temporary database
     monkeypatch.setattr(main, "engine", test_engine)
+    headers = manager_headers(test_engine, monkeypatch)
 
     # Try creating a shift for an employee who doesn't exist
     response = client.post(
@@ -322,7 +369,8 @@ def test_shift_nonexistent_employee(tmp_path, monkeypatch):
             "date": "2026-12-08",
             "startTime": "09:00",
             "endTime": "17:00"
-        }
+        },
+        headers=headers
     )
 
     # The backend should reject this request
@@ -352,6 +400,7 @@ def test_back_to_back_shifts(tmp_path, monkeypatch):
         session.commit()
 
     monkeypatch.setattr(main, "engine", test_engine)
+    headers = manager_headers(test_engine, monkeypatch)
 
     # Create the first shift
     first_response = client.post(
@@ -361,7 +410,8 @@ def test_back_to_back_shifts(tmp_path, monkeypatch):
             "date": "2026-12-08",
             "startTime": "09:00",
             "endTime": "12:00"
-        }
+        },
+        headers=headers
     )
 
     assert first_response.status_code == 201
@@ -374,16 +424,22 @@ def test_back_to_back_shifts(tmp_path, monkeypatch):
             "date": "2026-12-08",
             "startTime": "12:00",
             "endTime": "15:00"
-        }
+        },
+        headers=headers
     )
 
     # Both shifts should be accepted
     assert second_response.status_code == 201
-
+    
     # Confirm both shifts were saved
-    response = client.get("/shifts")
+    response = client.get(
+        "/shifts",
+        headers=headers
+    )
+
     assert response.status_code == 200
     assert len(response.json()) == 2
+
 
     test_engine.dispose()
 
@@ -407,7 +463,8 @@ def test_equal_shift_times(tmp_path, monkeypatch):
         session.commit()
 
     monkeypatch.setattr(main, "engine", test_engine)
-
+    headers = manager_headers(test_engine, monkeypatch)
+    
     # Try creating a shift with identical times
     response = client.post(
         "/shifts",
@@ -416,7 +473,8 @@ def test_equal_shift_times(tmp_path, monkeypatch):
             "date": "2026-12-08",
             "startTime": "09:00",
             "endTime": "09:00"
-        }
+        },
+        headers=headers
     )
 
     # The backend should reject it
@@ -424,10 +482,16 @@ def test_equal_shift_times(tmp_path, monkeypatch):
     assert response.json()["detail"] == (
         "End time must be after start time"
     )
-
+    
     # Make sure no shift was saved
-    shifts_response = client.get("/shifts")
+    shifts_response = client.get(
+        "/shifts",
+        headers=headers
+    )
+
+    assert shifts_response.status_code == 200
     assert shifts_response.json() == []
+
 
     test_engine.dispose()
 
@@ -443,6 +507,7 @@ def test_empty_employee_name(tmp_path, monkeypatch):
 
     # Use the temporary database
     monkeypatch.setattr(main, "engine", test_engine)
+    headers = manager_headers(test_engine, monkeypatch)
 
     # Try creating an employee with an empty name
     response = client.post(
@@ -450,14 +515,18 @@ def test_empty_employee_name(tmp_path, monkeypatch):
         json={
             "name": "   ",
             "role": "Barista"
-        }
+        },
+        headers=headers
     )
 
     # The backend should reject the employee
     assert response.status_code == 400
-
+    
     # Verify the invalid employee was not saved
-    employees_response = client.get("/employees")
+    employees_response = client.get(
+        "/employees",
+        headers=headers
+    )
 
     assert employees_response.status_code == 200
     assert employees_response.json() == []
@@ -476,6 +545,7 @@ def test_empty_employee_role(tmp_path, monkeypatch):
 
     # Use the temporary database
     monkeypatch.setattr(main, "engine", test_engine)
+    headers = manager_headers(test_engine, monkeypatch)
 
     # Try creating an employee with an empty role
     response = client.post(
@@ -483,14 +553,19 @@ def test_empty_employee_role(tmp_path, monkeypatch):
         json={
             "name": "Jamie",
             "role": "   "
-        }
+        },
+        headers=headers
     )
 
     # The backend should reject this request
     assert response.status_code == 400
-
+    
     # Verify the employee was not saved
-    employees_response = client.get("/employees")
+    employees_response = client.get(
+        "/employees",
+        headers=headers
+    )
+
 
     assert employees_response.status_code == 200
     assert employees_response.json() == []
@@ -520,6 +595,7 @@ def shift_test_db(tmp_path, monkeypatch):
         session.commit()
 
     monkeypatch.setattr(main, "engine", test_engine)
+    headers = manager_headers(test_engine, monkeypatch)
 
     # Give Alex an existing shift
     response = client.post(
@@ -529,7 +605,8 @@ def shift_test_db(tmp_path, monkeypatch):
             "date": "2026-12-03",
             "startTime": "09:00",
             "endTime": "17:00"
-        }
+        },
+        headers=headers
     )
 
     assert response.status_code == 201
@@ -539,52 +616,13 @@ def shift_test_db(tmp_path, monkeypatch):
 
     test_engine.dispose()
     
-    
-@pytest.fixture
-def shift_test_db(tmp_path, monkeypatch):
-    test_engine = create_engine(
-        f"sqlite:///{tmp_path / 'shift_rules.db'}",
-        connect_args={"check_same_thread": False}
-    )
-
-    Base.metadata.create_all(test_engine)
-
-    # Create two employees
-    with Session(test_engine) as session:
-        alex = Employee(name="Alex", role="Barista")
-        sam = Employee(name="Sam", role="Waiter")
-
-        session.add_all([alex, sam])
-        session.flush()
-
-        alex_id = alex.id
-        sam_id = sam.id
-
-        session.commit()
-
-    monkeypatch.setattr(main, "engine", test_engine)
-
-    # Give Alex an existing shift
-    response = client.post(
-        "/shifts",
-        json={
-            "employeeId": alex_id,
-            "date": "2026-12-03",
-            "startTime": "09:00",
-            "endTime": "17:00"
-        }
-    )
-
-    assert response.status_code == 201
-
-    yield alex_id, sam_id
-
-    test_engine.dispose()
-
-
-def test_different_employees_same_time(shift_test_db):
+def test_different_employees_same_time(shift_test_db, monkeypatch):
     alex_id, sam_id = shift_test_db
 
+    # Authenticate as a manager
+    headers = manager_headers(main.engine, monkeypatch)
+
+    # Sam can work during Alex's existing shift
     response = client.post(
         "/shifts",
         json={
@@ -592,14 +630,18 @@ def test_different_employees_same_time(shift_test_db):
             "date": "2026-12-03",
             "startTime": "12:00",
             "endTime": "15:00"
-        }
+        },
+        headers=headers
     )
 
     assert response.status_code == 201
 
 
-def test_same_employee_different_date(shift_test_db):
+def test_same_employee_different_date(shift_test_db, monkeypatch):
     alex_id, sam_id = shift_test_db
+
+    # Reuse the manager account from our fixture
+    headers = manager_headers(main.engine, monkeypatch)
 
     response = client.post(
         "/shifts",
@@ -608,14 +650,17 @@ def test_same_employee_different_date(shift_test_db):
             "date": "2026-12-04",
             "startTime": "12:00",
             "endTime": "15:00"
-        }
+        },
+        headers=headers
     )
 
     assert response.status_code == 201
 
-
-def test_invalid_shift_times(shift_test_db):
+def test_invalid_shift_times(shift_test_db, monkeypatch):
     alex_id, sam_id = shift_test_db
+
+    # Authenticate as a manager
+    headers = manager_headers(main.engine, monkeypatch)
 
     response = client.post(
         "/shifts",
@@ -624,7 +669,8 @@ def test_invalid_shift_times(shift_test_db):
             "date": "2026-12-03",
             "startTime": "18:00",
             "endTime": "11:00"
-        }
+        },
+        headers=headers
     )
 
     assert response.status_code == 400

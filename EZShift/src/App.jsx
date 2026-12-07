@@ -2,15 +2,35 @@ import React, { useState, useEffect } from 'react';
 const API_URL =
   import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
 
-function App() {
-    // Business customisation
+function App({ token, user, onLogout }) {
+  // Business customisation
   const [businessName, setBusinessName] = useState(() => {
     return localStorage.getItem('ezshiftBusinessName') || 'My Business';
   });
 
-  const [theme, setTheme] = useState(() => {
-    return localStorage.getItem('ezshiftTheme') || 'blue';
-  });
+  const [theme, setTheme] = useState('blue');
+  useEffect(() => {
+    async function loadTheme() {
+      try {
+        const response = await fetch(`${API_URL}/business-settings`, {
+          headers: {
+            Authorization: `Bearer ${token}`
+          }
+        });
+
+        if (!response.ok) {
+          throw new Error('Failed to load business theme');
+        }
+
+        const data = await response.json();
+        setTheme(data.theme);
+      } catch (error) {
+        console.error('Error loading theme:', error);
+      }
+    }
+
+    loadTheme();
+  }, [token]);
   // Customisation window
   const [showCustomize, setShowCustomize] = useState(false);
   const [draftName, setDraftName] = useState(businessName);
@@ -22,31 +42,74 @@ function App() {
     setShowCustomize(true);
   }
 
-  function saveCustomize(event) {
+  async function saveCustomize(event) {
     event.preventDefault();
 
     const updatedName = draftName.trim();
 
     if (!updatedName) return;
 
-    setBusinessName(updatedName);
-    setTheme(draftTheme);
+    try {
+      // Save the shared theme to the database
+      const response = await fetch(`${API_URL}/business-settings`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          theme: draftTheme
+        })
+      });
 
-    localStorage.setItem('ezshiftBusinessName', updatedName);
-    localStorage.setItem('ezshiftTheme', draftTheme);
+      if (!response.ok) {
+        throw new Error('Failed to save business theme');
+      }
 
-    setShowCustomize(false);
+      const data = await response.json();
+
+      // Update dashboard appearance
+      setTheme(data.theme);
+      setBusinessName(updatedName);
+
+      // Keep business name saved locally for now
+      localStorage.setItem('ezshiftBusinessName', updatedName);
+
+      setShowCustomize(false);
+
+    } catch (error) {
+      console.error('Error saving customisation:', error);
+      alert('Could not save the business theme.');
+    }
   }
+
 
   // Employee information
   const [employees, setEmployees] = useState([]);
 
+
   useEffect(() => {
-    fetch(`${API_URL}/employees`)
-      .then((response) => response.json())
-      .then((data) => setEmployees(data))
-      .catch((error) => console.error('Error loading employees:', error));
-  }, []);
+    fetch(`${API_URL}/employees`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    })
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error("Failed to load employees");
+        }
+
+        return response.json();
+      })
+      .then((data) => {
+        setEmployees(Array.isArray(data) ? data : []);
+      })
+      .catch((error) => {
+        console.error("Error loading employees:", error);
+        setEmployees([]);
+      });
+  }, [token]);
+
 
   const [name, setName] = useState('');
   const [role, setRole] = useState('');
@@ -59,18 +122,29 @@ function App() {
   const [endTime, setEndTime] = useState('');
   const [message, setMessage] = useState('');
 
+
   useEffect(() => {
-    fetch(`${API_URL}/shifts`)
+    fetch(`${API_URL}/shifts`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    })
       .then((response) => {
         if (!response.ok) {
-          throw new Error('Failed to load shifts');
+          throw new Error("Failed to load shifts");
         }
 
         return response.json();
       })
-      .then((data) => setShifts(data))
-      .catch((error) => console.error('Error loading shifts:', error));
-  }, []);
+      .then((data) => {
+        setShifts(Array.isArray(data) ? data : []);
+      })
+      .catch((error) => {
+        console.error("Error loading shifts:", error);
+        setShifts([]);
+      });
+  }, [token]);
+
 
   async function addEmployee(event) {
     event.preventDefault();
@@ -81,7 +155,8 @@ function App() {
       const response = await fetch(`${API_URL}/employees`, {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
         },
         body: JSON.stringify({
           name: name.trim(),
@@ -118,10 +193,14 @@ function App() {
     if (!confirmed) return;
 
     try {
+
       const response = await fetch(
         `${API_URL}/employees/${id}`,
         {
-          method: 'DELETE'
+          method: 'DELETE',
+          headers: {
+            Authorization: `Bearer ${token}`
+          }
         }
       );
 
@@ -156,7 +235,8 @@ function App() {
         {
           method: 'PUT',
           headers: {
-            'Content-Type': 'application/json'
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
           },
           body: JSON.stringify({
             name: newName.trim(),
@@ -215,7 +295,8 @@ function App() {
       const response = await fetch(`${API_URL}/shifts`, {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
         },
         body: JSON.stringify({
           employeeId: Number(employeeId),
@@ -250,7 +331,7 @@ function App() {
 
   return (
     <main className={`container theme-${theme}`}>
-      
+
       <header>
         <div className="business-header">
           <div>
@@ -258,14 +339,23 @@ function App() {
             <p>Staff & Shift Management</p>
             <small className="powered-by">Powered by EZShift</small>
           </div>
+          <div className="header-actions">
+            <button
+              type="button"
+              className="business-edit-button"
+              onClick={openCustomize}
+            >
+              ⚙ Customize
+            </button>
 
-          <button
-            type="button"
-            className="business-edit-button"
-            onClick={openCustomize}
-          >
-            ⚙ Customize
-          </button>
+            <button
+              type="button"
+              className="business-edit-button"
+              onClick={onLogout}
+            >
+              Sign Out
+            </button>
+          </div>
         </div>
       </header>
 
@@ -327,7 +417,7 @@ function App() {
           </div>
         </div>
       )}
- 
+
       <section className="panel add-employee-panel">
         <h2>Add an employee</h2>
 
